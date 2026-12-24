@@ -1,0 +1,21 @@
+{
+  "name": "Suraksha Circle",
+  "short_name": "Suraksha",
+  "description": "Family Safety & Live Location Sharing — Tuni, AP",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f8fb",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
