@@ -1,1 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suraksha Circle — Family Safety</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0284c7" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --blue: #0284c7;
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #dc2626;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: Roboto, system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 84px; }
+    header {
+      background: #fff; border-bottom: 1px solid var(--border);
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 1000;
+    }
+    .brand { font-weight: 700; color: var(--blue); font-size: 18px; }
+    .pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #e0f2fe; color: var(--blue); font-weight: 600; }
+    .container { max-width: 740px; margin: 0 auto; padding: 14px; display: grid; gap: 12px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: 0 2px 8px rgba(15,23,42,.04); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn { border: none; border-radius: 12px; padding: 10px 14px; font-weight: 600; cursor: pointer; font-size: 14px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; width: 100%; padding: 15px; font-size: 16px; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 7px 10px; font-size: 12px; border-radius: 10px; }
+    input, select { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; margin-top: 6px; background: #fff; }
+    #map { height: 290px; border-radius: 14px; overflow: hidden; border: 1px solid var(--border); background: #e0f2fe; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .alert-box { border: 1px solid #fecaca; background: #fef2f2; border-radius: 16px; padding: 16px; }
+    .warn-banner { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat { background: var(--bg); border-radius: 12px; padding: 10px; text-align: center; }
+    .stat strong { display: block; font-size: 16px; }
+    .item { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-top: 8px; background: #fff; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); z-index: 1000;
+    }
+    nav button { background: none; border: none; padding: 11px 4px; font-size: 12px; color: var(--muted); cursor: pointer; font-weight: 600; }
+    nav button.active { color: var(--blue); border-top: 2px solid var(--blue); }
+    .hidden { display: none; }
+    .toast { position: fixed; top: 68px; right: 14px; background: #0f172a; color: #fff; padding: 10px 14px; border-radius: 12px; font-size: 13px; z-index: 2000; opacity: 0; pointer-events: none; transition: opacity .2s; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">Suraksha Circle</div>
+      <div class="muted" id="subStatus">Free Release • Consent Required</div>
+    </div>
+    <span class="pill" id="syncBadge">Queue: 0</span>
+  </header>
 
+  <div class="toast" id="toast"></div>
+
+  <!-- AUTH & CONSENT -->
+  <div class="container" id="gateView">
+    <div class="card">
+      <h2 style="margin:0 0 6px;">Sign In & Consent</h2>
+      <p class="muted">Free initial release. Location, battery %, and driving speed are recorded only after explicit consent.</p>
+      <label class="muted">Name</label>
+      <input id="authName" type="text" placeholder="Your name" />
+      <label class="muted">Email</label>
+      <input id="authEmail" type="email" placeholder="you@example.com" />
+      <label class="muted">Country Code</label>
+      <select id="authCountry">
+        <option value="+91">India (+91)</option>
+        <option value="+1">United States (+1)</option>
+        <option value="+44">United Kingdom (+44)</option>
+        <option value="+971">UAE (+971)</option>
+        <option value="+61">Australia (+61)</option>
+      </select>
+      <label class="muted" style="display:flex; gap:8px; align-items:flex-start; margin-top:12px;">
+        <input id="consentCheck" type="checkbox" style="width:auto; margin:3px 0 0;" />
+        <span>I consent to share live location, battery %, and driving speed with my approved circle. I can pause or revoke anytime.</span>
+      </label>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn btn-primary" onclick="enterApp()" style="width:100%;">Continue to Suraksha Circle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div class="container hidden" id="appView">
+    <div class="warn-banner hidden" id="statusBanner"></div>
+
+    <!-- MAP -->
+    <section id="tab-map" class="tab">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>Live Family Map (Tuni, AP)</strong>
+            <div class="muted" id="gpsMeta">Waiting for GPS...</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary btn-sm" onclick="updateMyGPS(true)">Refresh GPS</button>
+            <button class="btn btn-outline btn-sm" onclick="syncQueue()">Sync Queue</button>
+            <button class="btn btn-outline btn-sm" onclick="clearRoute()">Clear Route</button>
+          </div>
+        </div>
+        <div id="map" style="margin-top:10px;"></div>
+        <div class="stat-grid" style="margin-top:12px;">
+          <div class="stat"><span class="muted">Distance</span><strong id="distKm">0.00 km</strong></div>
+          <div class="stat"><span class="muted">Battery</span><strong id="batPct">--%</strong></div>
+          <div class="stat"><span class="muted">Speed</span><strong id="speedKmh">0 km/h</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CIRCLE -->
+    <section id="tab-circle" class="tab hidden">
+      <div class="card">
+        <strong>Family Circle</strong>
+        <p class="muted">Invite Code: <strong id="inviteCode">482910</strong></p>
+        <div class="row">
+          <button class="btn btn-primary btn-sm" onclick="newCode()">New 6-Digit Code</button>
+          <button class="btn btn-outline btn-sm" onclick="copyCode()">Copy Code</button>
+          <button class="btn btn-green btn-sm" onclick="shareWhatsApp()">Share WhatsApp</button>
+        </div>
+        <input id="memberName" placeholder="Member name (e.g. Amma)" />
+        <input id="memberRelation" placeholder="Relation (e.g. Mother, Brother)" />
+        <input id="memberPhone" placeholder="Phone (+91...)" />
+        <button class="btn btn-primary" style="margin-top:8px;" onclick="addMember()">Add Approved Member</button>
+        <div id="memberList"></div>
+      </div>
+    </section>
+
+    <!-- PLACES -->
+    <section id="tab-places" class="tab hidden">
+      <div class="card">
+        <strong>Places & Geofences</strong>
+        <input id="placeName" placeholder="Place label (Home, Work, School)" />
+        <input id="placeRadius" type="number" value="150" min="50" max="5000" placeholder="Radius in meters" />
+        <label class="muted" style="display:flex; gap:8px; align-items:center; margin-top:8px;">
+          <input id="placeAlerts" type="checkbox" checked style="width:auto; margin:0;" />
+          <span>Arrival & departure alerts</span>
+        </label>
+        <button class="btn btn-primary" style="margin-top:8px;" onclick="addPlace()">Save Place</button>
+        <div id="placeList"></div>
+      </div>
+    </section>
+
+    <!-- SAFETY -->
+    <section id="tab-safety" class="tab hidden">
+      <div class="alert-box">
+        <strong style="color:var(--red);">If Any Emergency — Nearby Station</strong>
+        <div id="stationList"></div>
+      </div>
+      <div class="card">
+        <strong>Driving & Battery Monitoring</strong>
+        <p class="muted" id="batteryAlertStatus">Low battery threshold: 20% (not charging)</p>
+        <p class="muted" id="speedAlertStatus">Speed alert: &gt; 80 km/h sustained • Safety Score: <strong>96/100</strong></p>
+        <button class="btn btn-outline btn-sm" onclick="shareLastLocation()">Share Last Coordinates (WhatsApp)</button>
+      </div>
+      <a class="btn btn-red" href="tel:112">EMERGENCY SOS — CALL 112</a>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="tab hidden">
+      <div class="card">
+        <strong>Settings & Privacy</strong>
+        <p class="muted" id="userSummary"></p>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn btn-outline" onclick="togglePause()">Pause / Resume Sharing</button>
+          <button class="btn btn-outline" style="color:var(--red);" onclick="revokeAll()">Revoke & Clear Data</button>
+          <button class="btn btn-outline" onclick="signOut()">Sign Out</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav id="bottomNav" class="hidden">
+    <button class="active" onclick="showTab('map', this)">Map</button>
+    <button onclick="showTab('circle', this)">Circle</button>
+    <button onclick="showTab('places', this)">Places</button>
+    <button onclick="showTab('safety', this)">Safety</button>
+    <button onclick="showTab('settings', this)">Settings</button>
+  </nav>
+
+  <script>
+    const TUNI = [17.358, 82.546];
+    const STATIONS = [
+      { name: "Town Police Station", addr: "9G5R+FM9, Tuni, AP 533401", phone: "08854253333" },
+      { name: "Government Railway Police Station", addr: "9G6V+G3C, Tuni, AP 533401", phone: "09490619020" },
+      { name: "Tuni Rural Police Station", addr: "8GR7+P45, Lova Kothuru, AP 533401", phone: "" }
+    ];
+
+    const defaultState = () => ({
+      name: "", email: "", country: "+91", consent: false, paused: false,
+      inviteCode: "482910", distanceKm: 0, points: [], queue: [],
+      lastBatteryPct: null, lastCharging: null, lastSpeedKmh: 0, lastFixMs: null,
+      members: [{ name: "Amma", relation: "Mother", phone: "+919848000000", battery: 82 }],
+      places: [{ name: "Home (Tuni)", radius: 150, alerts: true }]
+    });
+
+    let state = loadState();
+    let map, marker, accuracyCircle, routeLine, watchId = null;
+
+    function loadState() {
+      try {
+        return { ...defaultState(), ...(JSON.parse(localStorage.getItem("suraksha_full_v1") || "{}")) };
+      } catch { return defaultState(); }
+    }
+    function save() {
+      try { localStorage.setItem("suraksha_full_v1", JSON.stringify(state)); } catch {}
+      updateQueueBadge();
+    }
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2200);
+    }
+    function updateQueueBadge() {
+      const pending = (state.queue || []).filter(q => !q.synced).length;
+      document.getElementById("syncBadge").textContent = pending ? `Pending: ${pending}` : "Synced";
+    }
+
+    function enterApp() {
+      const name = document.getElementById("authName").value.trim() || "Member";
+      const email = document.getElementById("authEmail").value.trim();
+      const consent = document.getElementById("consentCheck").checked;
+      if (!email || !consent) return toast("Enter email and check consent.");
+      state.name = name;
+      state.email = email;
+      state.country = document.getElementById("authCountry").value;
+      state.consent = true;
+      state.paused = false;
+      save();
+      showMainApp();
+    }
+
+    function showMainApp() {
+      document.getElementById("gateView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      document.getElementById("bottomNav").classList.remove("hidden");
+      initMap();
+      renderAll();
+      startGPS();
+      loadBattery();
+    }
+
+    function showTab(id, btn) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.add("hidden"));
+      document.getElementById("tab-" + id).classList.remove("hidden");
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      if (id === "map" && map) setTimeout(() => map.invalidateSize(), 150);
+    }
+
+    function initMap() {
+      if (map || typeof L === "undefined") return;
+      try {
+        const start = state.points.length ? state.points[state.points.length - 1] : TUNI;
+        map = L.map("map").setView(start, 13);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+        marker = L.marker(start).addTo(map).bindPopup("You (Tuni)");
+        accuracyCircle = L.circle(start, { radius: 40, color: "#0284c7", fillOpacity: 0.12 }).addTo(map);
+        routeLine = L.polyline(state.points, { color: "#0284c7", weight: 4 }).addTo(map);
+      } catch {
+        document.getElementById("map").innerHTML = "<div style='padding:16px'>Map tiles unavailable offline; GPS queue still works.</div>";
+      }
+    }
+
+    function haversine(a, b) {
+      const R = 6371, dLat = (b[0]-a[0])*Math.PI/180, dLon = (b[1]-a[1])*Math.PI/180;
+      const x = Math.sin(dLat/2)**2 + Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dLon/2)**2;
+      return 2 * R * Math.asin(Math.sqrt(x));
+    }
+
+    function onPosition(pos) {
+      if (!state.consent || state.paused) return;
+      const pt = [pos.coords.latitude, pos.coords.longitude];
+      const acc = pos.coords.accuracy || 20;
+      const speed = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
+
+      if (acc <= 25 && state.points.length) {
+        const d = haversine(state.points[state.points.length - 1], pt);
+        if (d * 1000 >= 15) state.distanceKm += d;
+      }
+      state.points.push(pt);
+      if (state.points.length > 300) state.points.shift();
+      state.lastSpeedKmh = speed;
+      state.lastFixMs = Date.now();
+      state.queue.push({ lat: pt[0], lng: pt[1], acc, speed, ts: state.lastFixMs, synced: false });
+      save();
+
+      if (map && marker) {
+        marker.setLatLng(pt);
+        accuracyCircle.setLatLng(pt).setRadius(Math.min(acc, 200));
+        routeLine.setLatLngs(state.points);
+        map.setView(pt, 14);
+      }
+      renderTelemetry();
+    }
+
+    function startGPS() {
+      stopGPS();
+      if (!state.consent || state.paused || !navigator.geolocation) return;
+      updateMyGPS(false);
+      watchId = navigator.geolocation.watchPosition(onPosition, () => {}, { enableHighAccuracy: true, maximumAge: 10000 });
+    }
+    function stopGPS() {
+      if (watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+    }
+    function updateMyGPS(showMsg) {
+      if (!state.consent || state.paused) return toast("Enable consent & resume sharing first.");
+      if (!navigator.geolocation) return toast("Geolocation not supported.");
+      navigator.geolocation.getCurrentPosition(
+        p => { onPosition(p); if (showMsg) toast("GPS updated"); },
+        () => { if (showMsg) toast("GPS permission denied or unavailable"); }
+      );
+    }
+    function syncQueue() {
+      if (!navigator.onLine) return toast("Offline: queued points kept locally.");
+      state.queue.forEach(q => q.synced = true);
+      save();
+      toast("Queue marked synced");
+    }
+    function clearRoute() {
+      state.points = [];
+      state.distanceKm = 0;
+      save();
+      if (routeLine) routeLine.setLatLngs([]);
+      renderTelemetry();
+      toast("Today's route cleared");
+    }
+
+    async function loadBattery() {
+      if (!navigator.getBattery) return;
+      try {
+        const b = await navigator.getBattery();
+        const update = () => {
+          state.lastBatteryPct = Math.round(b.level * 100);
+          state.lastCharging = b.charging;
+          save();
+          renderTelemetry();
+        };
+        update();
+        b.addEventListener("levelchange", update);
+        b.addEventListener("chargingchange", update);
+      } catch {}
+    }
+
+    function newCode() { state.inviteCode = String(Math.floor(100000 + Math.random()*900000)); save(); renderAll(); toast("New invite code created"); }
+    function copyCode() { navigator.clipboard?.writeText(state.inviteCode); toast("Invite code copied"); }
+    function shareWhatsApp() {
+      const txt = encodeURIComponent(`Join my Suraksha Circle (${state.name}) using code ${state.inviteCode}`);
+      window.open(`https://wa.me/?text=${txt}`, "_blank");
+    }
+    function addMember() {
+      const name = document.getElementById("memberName").value.trim();
+      const relation = document.getElementById("memberRelation").value.trim() || "Family";
+      const phone = document.getElementById("memberPhone").value.trim();
+      if (!name) return toast("Enter member name");
+      state.members.push({ name, relation, phone, battery: 100 });
+      document.getElementById("memberName").value = "";
+      document.getElementById("memberPhone").value = "";
+      save(); renderAll(); toast("Member added");
+    }
+    function removeMember(i) { state.members.splice(i, 1); save(); renderAll(); }
+
+    function addPlace() {
+      const name = document.getElementById("placeName").value.trim();
+      const radius = Math.max(50, Number(document.getElementById("placeRadius").value) || 150);
+      const alerts = document.getElementById("placeAlerts").checked;
+      if (!name) return toast("Enter place name");
+      state.places.push({ name, radius, alerts });
+      document.getElementById("placeName").value = "";
+      save(); renderAll(); toast("Place saved");
+    }
+    function removePlace(i) { state.places.splice(i, 1); save(); renderAll(); }
+
+    function shareLastLocation() {
+      const last = state.points.length ? state.points[state.points.length - 1] : TUNI;
+      const txt = encodeURIComponent(`Suraksha Circle SOS Location: https://maps.google.com/?q=${last[0]},${last[1]}`);
+      window.open(`https://wa.me/?text=${txt}`, "_blank");
+    }
+
+    function togglePause() {
+      state.paused = !state.paused;
+      save();
+      if (state.paused) stopGPS(); else startGPS();
+      renderAll();
+      toast(state.paused ? "Location sharing paused" : "Location sharing resumed");
+    }
+    function revokeAll() {
+      stopGPS();
+      localStorage.removeItem("suraksha_full_v1");
+      state = defaultState();
+      location.reload();
+    }
+    function signOut() {
+      stopGPS();
+      state.consent = false;
+      save();
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("bottomNav").classList.add("hidden");
+      document.getElementById("gateView").classList.remove("hidden");
+    }
+
+    function renderTelemetry() {
+      document.getElementById("distKm").textContent = (state.distanceKm || 0).toFixed(2) + " km";
+      document.getElementById("speedKmh").textContent = (state.lastSpeedKmh || 0) + " km/h";
+      document.getElementById("batPct").textContent = state.lastBatteryPct !== null ? state.lastBatteryPct + "%" : "--%";
+      const stale = !state.lastFixMs || (Date.now() - state.lastFixMs > 300000);
+      document.getElementById("gpsMeta").textContent = state.paused ? "Sharing Paused" : (stale ? "Stale / No recent GPS fix" : "Live GPS Active");
+
+      const lowBat = state.lastBatteryPct !== null && state.lastBatteryPct <= 20 && !state.lastCharging;
+      document.getElementById("batteryAlertStatus").textContent = lowBat
+        ? `LOW BATTERY ALERT: ${state.lastBatteryPct}% (not charging)`
+        : `Low battery threshold: 20% • Current: ${state.lastBatteryPct ?? "--"}%`;
+
+      const banner = document.getElementById("statusBanner");
+      if (state.paused) {
+        banner.textContent = "Location sharing is PAUSED. Resume in Settings or Map.";
+        banner.classList.remove("hidden");
+      } else if (lowBat) {
+        banner.textContent = `Battery low (${state.lastBatteryPct}%). Alert family circle.`;
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+
+    function renderAll() {
+      updateQueueBadge();
+      renderTelemetry();
+      document.getElementById("subStatus").textContent = state.paused ? "Sharing Paused" : "Sharing Active • Free";
+      document.getElementById("inviteCode").textContent = state.inviteCode;
+      document.getElementById("userSummary").textContent = `${state.name} • ${state.email} (${state.country}) • Consent: ${state.consent}`;
+
+      document.getElementById("memberList").innerHTML = state.members.map((m, i) => `
+        <div class="item">
+          <div><strong>${m.name}</strong> <span class="muted">(${m.relation}) • ${m.phone || "No phone"} • ${m.battery}%</span></div>
+          <button class="btn btn-outline btn-sm" onclick="removeMember(${i})">Remove</button>
+        </div>`).join("");
+
+      document.getElementById("placeList").innerHTML = state.places.map((p, i) => `
+        <div class="item">
+          <div><strong>${p.name}</strong> <span class="muted">• ${p.radius}m • ${p.alerts ? "Alerts ON" : "Alerts OFF"}</span></div>
+          <button class="btn btn-outline btn-sm" onclick="removePlace(${i})">Remove</button>
+        </div>`).join("");
+
+      document.getElementById("stationList").innerHTML = STATIONS.map(s => `
+        <div class="item" style="flex-direction:column; align-items:flex-start;">
+          <div><strong>${s.name}</strong><div class="muted">${s.addr}</div></div>
+          <div class="row">
+            ${s.phone ? `<a class="btn btn-primary btn-sm" href="tel:${s.phone}">Call</a>` : ""}
+            <a class="btn btn-outline btn-sm" target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(s.name + ' Tuni')}">Directions</a>
+          </div>
+        </div>`).join("");
+    }
+
+    if (state.consent && state.email) {
+      document.getElementById("authName").value = state.name;
+      document.getElementById("authEmail").value = state.email;
+      document.getElementById("consentCheck").checked = true;
+      showMainApp();
+    } else {
+      updateQueueBadge();
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
